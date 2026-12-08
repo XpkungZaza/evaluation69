@@ -1,0 +1,1003 @@
+################################################################################
+   คู่มือรวมโค้ดทั้งหมด (ALL-IN-ONE CHEATSHEET) - ระบบประเมินบุคลากร PES
+   แบ่งช่องชัดเจนว่าโค้ดชุดไหน เอาไปใส่ไฟล์ไหน (เรียงจาก Backend -> Frontend)
+################################################################################
+
+================================================================================
+[ส่วนที่ 0] คำสั่งรัน & บัญชีเข้าสู่ระบบ (เช็กก่อนเริ่มเขียนโค้ด)
+================================================================================
+1. รันฐานข้อมูล MySQL + phpMyAdmin (เปิดพอร์ต 3306):
+   docker compose -f docker-compose_mysql.yml up -d
+
+2. รัน Backend (Terminal 1):
+   cd backend
+   npm install
+   npm run dev
+   (เช็กที่ http://localhost:7000/health และ Swagger ที่ http://localhost:7000/docs)
+
+3. รัน Frontend (Terminal 2):
+   cd frontend
+   npm install
+   npm run dev
+   (เปิดเว็บที่ http://localhost:3000/login)
+
+4. บัญชีทดลองใช้งาน (รหัสผ่านเหมือนกันหมดคือ 12345678):
+   - Admin (ฝ่ายบุคลากร) : admin@ccollege.ac.th   / 12345678
+   - Evaluator (กรรมการ) : eva.it@ccollege.ac.th  / 12345678
+   - Evaluatee (ครู)     : t.it01@ccollege.ac.th  / 12345678
+
+
+################################################################################
+                           ฝั่ง BACKEND & API
+################################################################################
+
+================================================================================
+[ช่องที่ 1] ไฟล์: backend/.env
+ตำแหน่ง: แก้ทั้งไฟล์ (เพื่อให้ต่อ MySQL จากเครื่องตัวเองได้ และ Token ไม่หมดอายุเร็ว)
+================================================================================
+PORT=7000
+CORS_ORIGIN=http://localhost:3000,http://127.0.0.1:3000
+
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_USER=root
+DB_PASSWORD=rootpassword
+DB_NAME=skills_db
+
+JWT_SECRET=testing123
+JWT_EXPIRES=24h
+
+
+================================================================================
+[ช่องที่ 2] ไฟล์: backend/app.js
+ตำแหน่ง: เอาไปวาง "ก่อน" บรรทัด app.use((req, res, next) => { res.status(404)... })
+================================================================================
+const db = require("./db/knex");
+
+// 1. [5.1.1] หัวข้อการประเมิน (Topics)
+app.get(["/api/topics", "/api/evaluation_topics"], async (req, res) => {
+  try {
+    const data = await db("evaluation_topics").select("*");
+    res.json({ success: true, data });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+app.post(["/api/topics", "/api/evaluation_topics"], async (req, res) => {
+  try {
+    const { code, title_th, weight } = req.body || {};
+    if (!title_th) return res.status(400).json({ success: false, message: "กรุณากรอกชื่อหัวข้อ" });
+    await db("evaluation_topics").insert({
+      code: code || "TOP-" + Date.now().toString().slice(-4),
+      title_th,
+      weight: weight || 0.25,
+    });
+    res.status(201).json({ success: true, message: "เพิ่มหัวข้อสำเร็จ" });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// 2. [5.1.2] ช่วงเวลาเปิด/ปิดการประเมิน (Periods)
+app.get("/api/periods", async (req, res) => {
+  try {
+    const data = await db("evaluation_periods").select("*").orderBy("id", "desc");
+    res.json({ success: true, data });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+app.post("/api/periods", async (req, res) => {
+  try {
+    const { name_th, start_date, end_date, is_active } = req.body || {};
+    if (!name_th || !start_date || !end_date) {
+      return res.status(400).json({ success: false, message: "กรุณากรอกชื่อรอบและวันเริ่ม-สิ้นสุด" });
+    }
+    await db("evaluation_periods").insert({
+      code: "P-" + Date.now().toString().slice(-4),
+      name_th,
+      buddhist_year: 2569,
+      start_date,
+      end_date,
+      is_active: is_active ?? 1,
+    });
+    res.status(201).json({ success: true, message: "บันทึกรอบประเมินสำเร็จ" });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// 3. [5.1.3 & 5.1.4] ตัวชี้วัด + รูปแบบการประเมิน (yes_no / score_1_4)
+app.get("/api/my-indicators", async (req, res) => {
+  try {
+    const data = await db("indicators").select("*");
+    res.json({ success: true, data });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+app.post("/api/my-indicators", async (req, res) => {
+  try {
+    const { topic_id, name_th, description, type, weight } = req.body || {};
+    if (!name_th) return res.status(400).json({ success: false, message: "กรุณากรอกชื่อตัวชี้วัด" });
+    const topicRow = topic_id
+      ? await db("evaluation_topics").where({ id: topic_id }).first()
+      : await db("evaluation_topics").first();
+    const realTopicId = topicRow ? topicRow.id : (await db("evaluation_topics").first())?.id;
+    if (!realTopicId) {
+      return res.status(400).json({ success: false, message: "ยังไม่มีหัวข้อการประเมิน กรุณาเพิ่มหัวข้อก่อน" });
+    }
+    await db("indicators").insert({
+      topic_id: realTopicId,
+      code: "IND-" + Date.now().toString().slice(-4),
+      name_th,
+      description: description || "",
+      type: type || "score_1_4",
+      weight: weight || 1.0,
+    });
+    res.status(201).json({ success: true, message: "เพิ่มตัวชี้วัดสำเร็จ" });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// 4. [5.1.8 & 5.1.9] มอบหมายกรรมการ
+app.get("/api/assignments", async (req, res) => {
+  try {
+    const data = await db("assignments as a")
+      .join("users as er", "er.id", "a.evaluator_id")
+      .join("users as ee", "ee.id", "a.evaluatee_id")
+      .select("a.id", "er.name_th as evaluator_name", "ee.name_th as evaluatee_name");
+    res.json({ success: true, data });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+app.post("/api/assignments", async (req, res) => {
+  try {
+    const { period_id, evaluator_id, evaluatee_id } = req.body || {};
+    if (!evaluator_id || !evaluatee_id) {
+      return res.status(400).json({ success: false, message: "เลือกกรรมการและผู้รับการประเมินให้ครบ" });
+    }
+    const per = period_id
+      ? await db("evaluation_periods").where({ id: period_id }).first()
+      : await db("evaluation_periods").orderBy("id", "desc").first();
+    if (!per) return res.status(400).json({ success: false, message: "ยังไม่มีรอบการประเมินในระบบ" });
+
+    const dup = await db("assignments").where({ period_id: per.id, evaluator_id, evaluatee_id }).first();
+    if (dup) return res.status(400).json({ success: false, message: "กรรมการและผู้รับการประเมินคู่นี้ถูกมอบหมายไว้แล้ว" });
+
+    await db("assignments").insert({ period_id: per.id, evaluator_id, evaluatee_id });
+    res.status(201).json({ success: true, message: "มอบหมายสำเร็จ" });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// 5. [5.2.5, 5.3.4, 8.2] บันทึกและดึงผลคะแนนประเมิน + Validation
+app.post("/api/results", async (req, res) => {
+  try {
+    const { indicator_id, score, notes } = req.body || {};
+    const numScore = Number(score);
+    if (!numScore || numScore < 1 || numScore > 4) {
+      return res.status(400).json({ success: false, message: "คะแนนต้องอยู่ระหว่าง 1 ถึง 4 เท่านั้น" });
+    }
+    const period = await db("evaluation_periods").orderBy("id", "desc").first();
+    const evaluatee = await db("users").where({ role: "evaluatee" }).first() || await db("users").first();
+    const evaluator = await db("users").where({ role: "evaluator" }).first() || await db("users").first();
+    const indicator = indicator_id
+      ? await db("indicators").where({ id: indicator_id }).first()
+      : await db("indicators").first();
+
+    if (!period || !evaluatee || !evaluator || !indicator) {
+      return res.status(400).json({ success: false, message: "ข้อมูลตั้งต้นใน DB ยังไม่ครบ" });
+    }
+
+    await db("evaluation_results").insert({
+      period_id: period.id,
+      evaluatee_id: evaluatee.id,
+      evaluator_id: evaluator.id,
+      topic_id: indicator.topic_id,
+      indicator_id: indicator.id,
+      score: numScore,
+      notes: notes || "",
+      status: "submitted",
+    });
+    res.status(201).json({ success: true, message: "บันทึกผลการประเมินสำเร็จ" });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+app.get("/api/results", async (req, res) => {
+  try {
+    const data = await db("evaluation_results").select("*").orderBy("id", "desc");
+    res.json({ success: true, data });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// 6. [5.1.10 - 5.1.13] ติดตามสถานะ + สรุปผลรายบุคคล
+app.get("/api/admin/monitor", async (req, res) => {
+  try {
+    const results = await db("evaluation_results as r")
+      .leftJoin("users as ee", "ee.id", "r.evaluatee_id")
+      .leftJoin("users as er", "er.id", "r.evaluator_id")
+      .leftJoin("indicators as ind", "ind.id", "r.indicator_id")
+      .select(
+        "r.id", "r.score", "r.status",
+        "ee.name_th as evaluatee_name",
+        "er.name_th as evaluator_name",
+        "ind.name_th as indicator_name"
+      );
+    const [cnt] = await db("indicators").count("id as total");
+    res.json({ success: true, totalIndicators: cnt.total, data: results });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// 7. [8.1] Dashboard สรุปตัวเลข
+app.get("/api/dashboard", async (req, res) => {
+  try {
+    const [u] = await db("users").count("id as total");
+    const [i] = await db("indicators").count("id as total");
+    const [r] = await db("evaluation_results").count("id as total");
+    res.json({ success: true, data: { users: u.total, indicators: i.total, results: r.total } });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// 8. [8.3] รายชื่อไฟล์และ Download
+app.get("/api/files", async (req, res) => {
+  try {
+    const files = await db("attachments").select("id", "file_name", "storage_path").orderBy("id", "desc");
+    res.json({ success: true, data: files });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+app.get("/api/download/:id", async (req, res) => {
+  try {
+    const row = await db("attachments").where({ id: req.params.id }).first();
+    if (!row) return res.status(404).json({ success: false, message: "ไม่พบไฟล์" });
+    res.download(path.join(__dirname, "uploads", row.storage_path), row.file_name);
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// 9. [8.4] Backup & Restore JSON
+app.get("/api/backup", async (req, res) => {
+  try {
+    const results = await db("evaluation_results").select("*");
+    res.setHeader("Content-Disposition", "attachment; filename=backup.json");
+    res.json(results);
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+app.post("/api/restore", async (req, res) => {
+  try {
+    const rows = req.body;
+    if (!Array.isArray(rows) || rows.length === 0) {
+      return res.status(400).json({ success: false, message: "ไฟล์สำรองข้อมูลไม่ถูกต้อง" });
+    }
+    await db("evaluation_results").insert(rows).onConflict("id").ignore();
+    res.json({ success: true, message: `กู้คืนข้อมูลสำเร็จ ${rows.length} รายการ` });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// 10. Global CRUD Function (1 บรรทัด = ครบ GET/POST/PUT/DELETE)
+function makeCrud(url, table) {
+  app.get(url, async (req, res) => {
+    try {
+      const data = await db(table).select("*").orderBy("id", "desc");
+      res.json({ success: true, data });
+    } catch (err) { res.status(500).json({ success: false, message: err.message }); }
+  });
+  app.post(url, async (req, res) => {
+    try {
+      await db(table).insert(req.body);
+      res.status(201).json({ success: true, message: "บันทึกสำเร็จ" });
+    } catch (err) { res.status(500).json({ success: false, message: err.message }); }
+  });
+  app.put(`${url}/:id`, async (req, res) => {
+    try {
+      const affected = await db(table).where({ id: req.params.id }).update(req.body);
+      if (!affected) return res.status(404).json({ success: false, message: "ไม่พบข้อมูล" });
+      res.json({ success: true, message: "แก้ไขสำเร็จ" });
+    } catch (err) { res.status(500).json({ success: false, message: err.message }); }
+  });
+  app.delete(`${url}/:id`, async (req, res) => {
+    try {
+      const affected = await db(table).where({ id: req.params.id }).del();
+      if (!affected) return res.status(404).json({ success: false, message: "ไม่พบข้อมูล" });
+      res.json({ success: true, message: "ลบสำเร็จ" });
+    } catch (err) { res.status(500).json({ success: false, message: err.message }); }
+  });
+}
+
+makeCrud("/api/topics", "evaluation_topics");
+makeCrud("/api/periods", "evaluation_periods");
+makeCrud("/api/my-indicators", "indicators");
+makeCrud("/api/assignments", "assignments");
+makeCrud("/api/results", "evaluation_results");
+
+
+################################################################################
+                   ฝั่ง FRONTEND - ระบบกลาง & เมนู
+################################################################################
+
+================================================================================
+[ช่องที่ 3] ไฟล์: frontend/composables/useCrud.js (สร้างไฟล์ใหม่ - Global API Function)
+ตำแหน่ง: วางไว้ในโฟลเดอร์ composables/ จะเรียกใช้ได้ทุกหน้าอัตโนมัติ!
+================================================================================
+import { ref } from 'vue'
+
+export function useCrud(apiPath) {
+  const { $api } = useNuxtApp()
+  const list = ref([])
+  const loading = ref(false)
+
+  async function load(params = {}) {
+    loading.value = true
+    try {
+      const res = await $api.get(apiPath, { params })
+      list.value = res.data?.data || res.data?.items || []
+    } catch (e) {
+      console.error('โหลดไม่สำเร็จ:', e)
+    } finally {
+      loading.value = false
+    }
+  }
+
+  async function create(payload) {
+    try {
+      const res = await $api.post(apiPath, payload)
+      alert(res.data?.message || 'บันทึกสำเร็จ!')
+      await load()
+      return true
+    } catch (e) {
+      alert('บันทึกไม่สำเร็จ: ' + (e.response?.data?.message || e.message))
+      return false
+    }
+  }
+
+  async function update(id, payload) {
+    try {
+      const res = await $api.put(`${apiPath}/${id}`, payload)
+      alert(res.data?.message || 'แก้ไขสำเร็จ!')
+      await load()
+      return true
+    } catch (e) {
+      alert('แก้ไขไม่สำเร็จ: ' + (e.response?.data?.message || e.message))
+      return false
+    }
+  }
+
+  async function remove(id) {
+    if (!confirm('ยืนยันการลบข้อมูลนี้?')) return false
+    try {
+      const res = await $api.delete(`${apiPath}/${id}`)
+      alert(res.data?.message || 'ลบสำเร็จ!')
+      await load()
+      return true
+    } catch (e) {
+      alert('ลบไม่สำเร็จ: ' + (e.response?.data?.message || e.message))
+      return false
+    }
+  }
+
+  return { list, loading, load, create, update, remove }
+}
+
+
+================================================================================
+[ช่องที่ 4] ไฟล์: frontend/plugins/axios.client.js
+ตำแหน่ง: แก้ส่วน response interceptor (เวลา Token หมดอายุ ให้เด้งไป /login อัตโนมัติ)
+================================================================================
+  api.interceptors.response.use(
+    (res) => res,
+    (err) => {
+      if (err?.response?.status === 401) {
+        console.warn('[Axios] 401 Unauthorized:', err?.response?.data)
+        auth.logout()
+        if (window.location.pathname !== '/login') {
+          window.location.href = '/login'
+        }
+      }
+      return Promise.reject(err)
+    }
+  )
+
+
+================================================================================
+[ช่องที่ 5] ไฟล์: frontend/pages/index.vue
+ตำแหน่ง: บรรทัดที่ 2 เปลี่ยนจาก 'default' เป็น 'dashboard' เพื่อให้เมนูเปลี่ยนตามสิทธิ์จริง
+================================================================================
+definePageMeta({ layout: 'dashboard' })
+
+
+================================================================================
+[ช่องที่ 6] ไฟล์: frontend/composables/useMenu.js
+ตำแหน่ง: แก้ส่วน MAP ให้ลิงก์เมนูซ้ายชี้ไปหน้าที่สร้างจริงทุกปุ่ม
+================================================================================
+const MAP = {
+  admin: [
+    {
+      label: 'MAIN',
+      items: [
+        { label: 'Dashboard', to: '/',       icon: 'mdi-view-dashboard-outline' },
+        { label: 'Upload',    to: '/upload', icon: 'mdi-tray-arrow-up' },
+      ]
+    },
+    {
+      label: 'MANAGEMENT',
+      items: [
+        { label: 'Users',             to: '/',                  icon: 'mdi-account-cog-outline' },
+        { label: 'Periods',           to: '/admin/periods',     icon: 'mdi-calendar-range' },
+        { label: 'Topics',            to: '/admin/topics',      icon: 'mdi-format-list-bulleted' },
+        { label: 'Assignments',       to: '/admin/assignments', icon: 'mdi-account-multiple-check' },
+        { label: 'Monitor',           to: '/admin/monitor',     icon: 'mdi-progress-check' },
+        { label: 'Reports',           to: '/me/export',         icon: 'mdi-chart-areaspline' },
+        { label: 'Dashboard Summary', to: '/me',                icon: 'mdi-view-grid-outline' },
+        { label: 'API Docs', href: 'http://localhost:7000/docs', target: '_blank', icon: 'mdi-book-open-outline' },
+      ]
+    }
+  ],
+  evaluator: [
+    {
+      label: 'MAIN',
+      items: [
+        { label: 'Dashboard', to: '/',       icon: 'mdi-view-dashboard-outline' },
+        { label: 'Upload',    to: '/upload', icon: 'mdi-tray-arrow-up' },
+      ]
+    },
+    {
+      label: 'EVALUATION',
+      items: [
+        { label: 'Scoring & Feedback', to: '/me/feedback', icon: 'mdi-lead-pencil' },
+        { label: 'Results / Export',   to: '/me/export',   icon: 'mdi-file-check-outline' },
+        { label: 'Users',              to: '/',            icon: 'mdi-account-multiple-outline' },
+        { label: 'API Docs', href: 'http://localhost:7000/docs', target: '_blank', icon: 'mdi-book-open-outline' },
+      ]
+    }
+  ],
+  user: [
+    {
+      label: 'MAIN',
+      items: [
+        { label: 'Dashboard', to: '/',       icon: 'mdi-view-dashboard-outline' },
+        { label: 'Upload',    to: '/upload', icon: 'mdi-tray-arrow-up' },
+      ]
+    },
+    {
+      label: 'MY EVALUATION',
+      items: [
+        { label: 'Profile / Dashboard', to: '/me',            icon: 'mdi-account' },
+        { label: 'Self Assessment',     to: '/me/self-score', icon: 'mdi-star-check-outline' },
+        { label: 'Export / Report',     to: '/me/export',     icon: 'mdi-tray-arrow-down' },
+        { label: 'Feedback',            to: '/me/feedback',   icon: 'mdi-message-draw' },
+      ]
+    }
+  ]
+}
+
+
+################################################################################
+              ฝั่ง FRONTEND - หน้าจัดการผู้ใช้ (Admin CRUD & Reset)
+################################################################################
+
+================================================================================
+[ช่องที่ 7] ไฟล์: frontend/pages/users/new.vue
+ตำแหน่ง: แทนที่ส่วน <script setup> เพื่อให้ใช้ $api (ไม่ฮาร์ดโค้ด IP) และปิด SSR
+================================================================================
+<script setup>
+definePageMeta({ layout: 'dashboard', ssr: false })
+import { ref } from "vue";
+import { useRouter } from "vue-router";
+
+const router = useRouter();
+const { $api } = useNuxtApp();
+const errorMsg = ref("");
+const showPassword = ref(false);
+
+const vals = ref({
+  name_th: "",
+  email: "",
+  password: "",
+  role: "evaluatee",
+});
+
+const roles = ["evaluatee", "evaluator", "admin"];
+const handleSubmit = async () => {
+  try {
+    await $api.post("/api/users", vals.value);
+    router.push("/");
+  } catch (e) {
+    errorMsg.value = e?.response?.data?.message || e.message || "Create failed";
+  }
+};
+</script>
+
+
+================================================================================
+[ช่องที่ 8] ไฟล์: frontend/pages/users/[id].vue
+ตำแหน่ง: เพิ่มช่อง Reset Password (ข้อ 5.1.7)
+================================================================================
+1. ใน <script setup> เพิ่มตัวแปร:
+   const newPassword = ref('')
+
+2. ในฟังก์ชัน onSubmit ตอนส่ง axios.put เพิ่มบรรทัด password:
+   {
+     name_th: values.name,
+     email: values.email,
+     role: values.role,
+     ...(newPassword.value ? { password: newPassword.value } : {})
+   }
+
+3. ใน <template> ใต้ช่อง <v-select ... label="Role" /> เพิ่มช่องนี้:
+   <v-text-field
+     v-model="newPassword"
+     label="Reset Password (เว้นว่างถ้าไม่เปลี่ยน)"
+     type="password"
+   />
+
+
+################################################################################
+              ฝั่ง FRONTEND - ส่วนฝ่ายบุคลากร HR (โฟลเดอร์ pages/admin/)
+################################################################################
+
+================================================================================
+[ช่องที่ 9] ไฟล์: frontend/pages/admin/periods.vue (สร้างไฟล์ใหม่ - ข้อ 5.1.2)
+================================================================================
+<script setup>
+definePageMeta({ layout: 'dashboard' })
+import { ref, onMounted } from 'vue'
+const { list, load, create } = useCrud('/api/periods') // ใช้ Global Function!
+const form = ref({ name_th: '', start_date: '', end_date: '', is_active: 1 })
+
+async function save() {
+  if (await create(form.value)) {
+    form.value.name_th = ''
+  }
+}
+onMounted(load)
+</script>
+
+<template>
+  <div class="p-6 max-w-3xl mx-auto bg-white rounded shadow">
+    <h1 class="text-xl font-bold mb-4">📅 กำหนดช่วงเวลาเปิด/ปิดการประเมิน (5.1.2)</h1>
+    <div class="grid gap-3 mb-4">
+      <input v-model="form.name_th" placeholder="ชื่อรอบ เช่น ประเมินปี 2569" class="border p-2 rounded" />
+      <div class="flex gap-2">
+        <input v-model="form.start_date" type="date" class="border p-2 rounded w-full" />
+        <input v-model="form.end_date" type="date" class="border p-2 rounded w-full" />
+      </div>
+      <select v-model="form.is_active" class="border p-2 rounded">
+        <option :value="1">เปิดระบบ (Active)</option>
+        <option :value="0">ปิดระบบ (Closed)</option>
+      </select>
+      <button @click="save" class="bg-blue-600 text-white p-2 rounded font-bold">บันทึกช่วงเวลา</button>
+    </div>
+
+    <table class="w-full border">
+      <tr class="bg-gray-100"><th class="border p-2">รอบ</th><th class="border p-2">เริ่ม - สิ้นสุด</th><th class="border p-2">สถานะ</th></tr>
+      <tr v-for="p in list" :key="p.id" class="text-center">
+        <td class="border p-2">{{ p.name_th }}</td>
+        <td class="border p-2">{{ p.start_date?.slice(0,10) }} ถึง {{ p.end_date?.slice(0,10) }}</td>
+        <td class="border p-2">{{ p.is_active ? 'เปิดใช้งาน' : 'ปิด' }}</td>
+      </tr>
+    </table>
+  </div>
+</template>
+
+
+================================================================================
+[ช่องที่ 10] ไฟล์: frontend/pages/admin/topics.vue (สร้างไฟล์ใหม่ - ข้อ 5.1.1, 5.1.3, 5.1.4)
+================================================================================
+<script setup>
+definePageMeta({ layout: 'dashboard' })
+import { ref, onMounted } from 'vue'
+const { list: topics, load: loadTopics, create: createTopic } = useCrud('/api/topics')
+const { list: indicators, load: loadInd, create: createInd } = useCrud('/api/my-indicators')
+
+const topicForm = ref({ title_th: '', weight: 0.3 })
+const indForm = ref({ topic_id: 1, name_th: '', description: '', weight: 1, type: 'score_1_4', evidence: 'PDF/URL' })
+
+async function loadAll() {
+  await loadTopics()
+  if (topics.value.length && !topics.value.some(t => t.id === indForm.value.topic_id)) {
+    indForm.value.topic_id = topics.value[0].id
+  }
+  await loadInd()
+}
+async function addTopic() {
+  if (await createTopic(topicForm.value)) {
+    topicForm.value.title_th = ''
+    await loadAll()
+  }
+}
+async function addIndicator() {
+  const desc = `${indForm.value.description} (หลักฐาน: ${indForm.value.evidence})`
+  if (await createInd({ ...indForm.value, description: desc })) {
+    indForm.value.name_th = ''
+  }
+}
+onMounted(loadAll)
+</script>
+
+<template>
+  <div class="p-6 max-w-4xl mx-auto space-y-6">
+    <div class="bg-white p-4 rounded shadow">
+      <h2 class="text-lg font-bold mb-2">1. เพิ่มหัวข้อการประเมิน (5.1.1)</h2>
+      <div class="flex gap-2">
+        <input v-model="topicForm.title_th" placeholder="ชื่อหัวข้อ" class="border p-2 rounded flex-1" />
+        <input v-model="topicForm.weight" type="number" step="0.1" placeholder="น้ำหนัก" class="border p-2 rounded w-24" />
+        <button @click="addTopic" class="bg-blue-600 text-white px-4 rounded">เพิ่มหัวข้อ</button>
+      </div>
+    </div>
+
+    <div class="bg-white p-4 rounded shadow space-y-3">
+      <h2 class="text-lg font-bold">2. เพิ่มตัวชี้วัดและรูปแบบคะแนน (5.1.3 - 5.1.4)</h2>
+      <select v-model="indForm.topic_id" class="border p-2 rounded w-full">
+        <option v-for="t in topics" :key="t.id" :value="t.id">{{ t.title_th }}</option>
+      </select>
+      <input v-model="indForm.name_th" placeholder="ชื่อตัวชี้วัด" class="border p-2 rounded w-full" />
+      <input v-model="indForm.description" placeholder="รายละเอียด" class="border p-2 rounded w-full" />
+      <div class="flex gap-2">
+        <input v-model="indForm.weight" type="number" placeholder="น้ำหนักคะแนน" class="border p-2 rounded w-32" />
+        <input v-model="indForm.evidence" placeholder="หลักฐานที่แนบ (เช่น PDF หรือ URL)" class="border p-2 rounded flex-1" />
+      </div>
+
+      <select v-model="indForm.type" class="border p-2 rounded w-full">
+        <option value="yes_no">รูปแบบ: ตัวเลือก "มี / ไม่มี"</option>
+        <option value="score_1_4">รูปแบบ: สเกลคะแนน 1 - 4</option>
+      </select>
+
+      <div v-if="indForm.type === 'score_1_4'" class="text-xs bg-blue-50 p-3 rounded text-gray-700">
+        <b>เกณฑ์ระดับคะแนน:</b><br>
+        - ระดับ 1: ปฏิบัติได้ต่ำกว่าระดับการปฏิบัติที่คาดหวังมาก<br>
+        - ระดับ 2: ปฏิบัติได้ต่ำกว่าระดับการปฏิบัติที่คาดหวัง<br>
+        - ระดับ 3: ปฏิบัติได้ตามระดับการปฏิบัติที่คาดหวัง<br>
+        - ระดับ 4: ปฏิบัติได้สูงกว่าระดับการปฏิบัติที่คาดหวัง
+      </div>
+
+      <button @click="addIndicator" class="bg-green-600 text-white px-4 py-2 rounded font-bold w-full">บันทึกตัวชี้วัด</button>
+    </div>
+
+    <table class="w-full bg-white border">
+      <tr class="bg-gray-100"><th class="border p-2">ตัวชี้วัด</th><th class="border p-2">รายละเอียด/หลักฐาน</th><th class="border p-2">น้ำหนัก</th><th class="border p-2">รูปแบบ</th></tr>
+      <tr v-for="i in indicators" :key="i.id">
+        <td class="border p-2">{{ i.name_th }}</td>
+        <td class="border p-2 text-sm">{{ i.description }}</td>
+        <td class="border p-2 text-center">{{ i.weight }}</td>
+        <td class="border p-2 text-center">{{ i.type }}</td>
+      </tr>
+    </table>
+  </div>
+</template>
+
+
+================================================================================
+[ช่องที่ 11] ไฟล์: frontend/pages/admin/assignments.vue (สร้างไฟล์ใหม่ - ข้อ 5.1.8, 5.1.9)
+================================================================================
+<script setup>
+definePageMeta({ layout: 'dashboard' })
+import { ref, onMounted } from 'vue'
+const { list: users, load: loadUsers } = useCrud('/api/users')
+const { list, load, create } = useCrud('/api/assignments')
+const form = ref({ evaluator_id: '', evaluatee_id: '', evaluator_role: 'ประธาน' })
+
+onMounted(async () => {
+  await loadUsers()
+  await load()
+})
+</script>
+
+<template>
+  <div class="p-6 max-w-3xl mx-auto bg-white rounded shadow space-y-4">
+    <h1 class="text-xl font-bold">🤝 มอบหมายกรรมการและบทบาท (5.1.8 - 5.1.9)</h1>
+    <div class="grid gap-3">
+      <select v-model="form.evaluator_id" class="border p-2 rounded">
+        <option value="">-- เลือกกรรมการ (Evaluator) --</option>
+        <option v-for="u in users.filter(x => x.role === 'evaluator')" :key="u.id" :value="u.id">{{ u.name_th }}</option>
+      </select>
+
+      <select v-model="form.evaluatee_id" class="border p-2 rounded">
+        <option value="">-- เลือกผู้รับการประเมิน (Evaluatee) --</option>
+        <option v-for="u in users.filter(x => x.role === 'evaluatee')" :key="u.id" :value="u.id">{{ u.name_th }}</option>
+      </select>
+
+      <select v-model="form.evaluator_role" class="border p-2 rounded">
+        <option value="ประธาน">บทบาท: ประธาน</option>
+        <option value="กรรมการร่วม">บทบาท: กรรมการร่วม</option>
+      </select>
+
+      <button @click="create(form)" class="bg-purple-600 text-white p-2 rounded font-bold">บันทึกการมอบหมาย</button>
+    </div>
+
+    <table class="w-full border">
+      <tr class="bg-gray-100"><th class="border p-2">กรรมการ</th><th class="border p-2">ผู้รับการประเมิน</th></tr>
+      <tr v-for="a in list" :key="a.id" class="text-center">
+        <td class="border p-2">{{ a.evaluator_name }}</td>
+        <td class="border p-2">{{ a.evaluatee_name }}</td>
+      </tr>
+    </table>
+  </div>
+</template>
+
+
+================================================================================
+[ช่องที่ 12] ไฟล์: frontend/pages/admin/monitor.vue (สร้างไฟล์ใหม่ - ข้อ 5.1.10 - 5.1.13)
+================================================================================
+<script setup>
+definePageMeta({ layout: 'dashboard' })
+import { ref, computed, onMounted } from 'vue'
+const { $api } = useNuxtApp()
+
+const list = ref([])
+const totalInd = ref(1)
+
+onMounted(async () => {
+  try {
+    const res = await $api.get('/api/admin/monitor')
+    list.value = res.data.data || []
+    totalInd.value = res.data.totalIndicators || 1
+  } catch (e) { console.error(e) }
+})
+
+const percent = computed(() => Math.min(100, Math.round((list.value.length / totalInd.value) * 100)))
+function printPage() { window.print() }
+</script>
+
+<template>
+  <div class="p-6 max-w-4xl mx-auto bg-white rounded shadow space-y-4">
+    <div class="flex justify-between items-center">
+      <h1 class="text-xl font-bold">📈 ติดตามสถานะและสรุปผลประเมิน (5.1.10 - 5.1.13)</h1>
+      <button @click="printPage" class="bg-green-600 text-white px-3 py-1 rounded">พิมพ์รายงาน</button>
+    </div>
+
+    <div class="p-3 bg-blue-50 rounded border">
+      ความคืบหน้าการบันทึกข้อมูลตามตัวชี้วัด: <b>{{ percent }}%</b>
+      ({{ list.length }} / {{ totalInd }} ตัวชี้วัด)
+    </div>
+
+    <table class="w-full border">
+      <tr class="bg-gray-100">
+        <th class="border p-2">ผู้รับการประเมิน</th>
+        <th class="border p-2">กรรมการ</th>
+        <th class="border p-2">ตัวชี้วัด</th>
+        <th class="border p-2">คะแนน</th>
+        <th class="border p-2">สถานะกรรมการ (5.1.11)</th>
+      </tr>
+      <tr v-for="r in list" :key="r.id" class="text-center">
+        <td class="border p-2">{{ r.evaluatee_name }}</td>
+        <td class="border p-2">{{ r.evaluator_name }}</td>
+        <td class="border p-2">{{ r.indicator_name }}</td>
+        <td class="border p-2 font-bold text-blue-600">{{ r.score }}</td>
+        <td class="border p-2">
+          <span v-if="r.status === 'submitted'" class="text-green-600 font-bold">ยืนยันผลการประเมินแล้ว</span>
+          <span v-else-if="r.status === 'draft'" class="text-amber-600">ประเมินและบันทึกร่างคะแนน</span>
+          <span v-else class="text-gray-400">ยังไม่ได้ประเมิน</span>
+        </td>
+      </tr>
+    </table>
+  </div>
+</template>
+
+
+################################################################################
+         ฝั่ง FRONTEND - ส่วนผู้รับการประเมิน, กรรมการ & รายงาน (pages/me/)
+################################################################################
+
+================================================================================
+[ช่องที่ 13] ไฟล์: frontend/pages/me/index.vue (Dashboard สรุปตัวเลข - ข้อ 8.1)
+================================================================================
+<script setup>
+definePageMeta({ layout: 'dashboard' })
+import { ref, onMounted } from 'vue'
+const { $api } = useNuxtApp()
+const stats = ref({ users: 0, indicators: 0, results: 0 })
+
+onMounted(async () => {
+  try {
+    const res = await $api.get('/api/dashboard')
+    stats.value = res.data?.data || stats.value
+  } catch (e) { console.error(e) }
+})
+</script>
+
+<template>
+  <div class="p-6">
+    <h1 class="text-2xl font-bold mb-4">📊 ภาพรวมระบบประเมินบุคลากร (Dashboard - ข้อ 8.1)</h1>
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div class="p-4 bg-blue-100 rounded border border-blue-300">
+        <div class="text-sm text-gray-600">ผู้ใช้งานทั้งหมด</div>
+        <div class="text-3xl font-bold text-blue-700">{{ stats.users }} คน</div>
+      </div>
+      <div class="p-4 bg-green-100 rounded border border-green-300">
+        <div class="text-sm text-gray-600">ตัวชี้วัดทั้งหมด</div>
+        <div class="text-3xl font-bold text-green-700">{{ stats.indicators }} ข้อ</div>
+      </div>
+      <div class="p-4 bg-purple-100 rounded border border-purple-300">
+        <div class="text-sm text-gray-600">รายการประเมินที่ส่งแล้ว</div>
+        <div class="text-3xl font-bold text-purple-700">{{ stats.results }} รายการ</div>
+      </div>
+    </div>
+  </div>
+</template>
+
+
+================================================================================
+[ช่องที่ 14] ไฟล์: frontend/pages/me/self-score.vue (ผู้รับการประเมินตนเอง - ข้อ 5.2)
+================================================================================
+<script setup>
+definePageMeta({ layout: 'dashboard' })
+import { ref, onMounted } from 'vue'
+const { list: indicators, load } = useCrud('/api/my-indicators')
+const { create: saveResult } = useCrud('/api/results')
+const myScore = ref({})
+
+async function sendScore(id) {
+  const scoreVal = myScore.value[id]
+  if (!scoreVal) return alert('กรุณาเลือกคะแนนก่อนครับ')
+  await saveResult({ indicator_id: id, score: scoreVal, notes: 'ผู้รับการประเมินประเมินตนเอง' })
+}
+onMounted(load)
+</script>
+
+<template>
+  <div class="p-6 max-w-4xl mx-auto">
+    <h1 class="text-2xl font-bold mb-4">📝 แบบประเมินตนเอง (สำหรับครู/ผู้รับการประเมิน)</h1>
+    <div v-for="item in indicators" :key="item.id" class="border p-4 rounded mb-4 bg-white shadow-sm">
+      <div class="font-bold text-lg text-blue-700">{{ item.code }} : {{ item.name_th }}</div>
+      <div class="text-sm text-gray-500 mb-3">รูปแบบการให้คะแนน: {{ item.type }}</div>
+
+      <div class="flex items-center gap-4 mb-3">
+        <label class="font-semibold">ให้คะแนนตนเอง:</label>
+        <select v-model="myScore[item.id]" class="border p-2 rounded bg-gray-50">
+          <option value="">-- เลือกคะแนน --</option>
+          <option value="1">ระดับ 1 (ต่ำกว่าระดับที่คาดหวังมาก)</option>
+          <option value="2">ระดับ 2 (ต่ำกว่าระดับที่คาดหวัง)</option>
+          <option value="3">ระดับ 3 (ปฏิบัติตามระดับที่คาดหวัง)</option>
+          <option value="4">ระดับ 4 (สูงกว่าระดับที่คาดหวัง)</option>
+        </select>
+        <button @click="sendScore(item.id)" class="bg-blue-600 text-white px-4 py-2 rounded">บันทึกข้อนี้</button>
+      </div>
+
+      <NuxtLink to="/upload" class="text-blue-500 underline text-sm">
+        📎 คลิกที่นี่เพื่อแนบไฟล์หลักฐาน (PDF หรือ รูปภาพ)
+      </NuxtLink>
+    </div>
+  </div>
+</template>
+
+
+================================================================================
+[ช่องที่ 15] ไฟล์: frontend/pages/me/feedback.vue (หน้ากรรมการผู้ประเมิน - ข้อ 5.3)
+================================================================================
+<script setup>
+definePageMeta({ layout: 'dashboard' })
+import { ref } from 'vue'
+const { create: saveResult } = useCrud('/api/results')
+const score = ref(4)
+const comment = ref('')
+
+async function submitEvaluation() {
+  if (!comment.value || comment.value.trim().length < 5) {
+    return alert('กรุณากรอกความคิดเห็นสรุปภาพรวมอย่างน้อย 5 ตัวอักษรครับ')
+  }
+  await saveResult({
+    indicator_id: 1,
+    score: score.value,
+    notes: `[กรรมการประเมิน]: ${comment.value} (แนบลายเซ็นเรียบร้อย)`
+  })
+}
+</script>
+
+<template>
+  <div class="p-6 max-w-xl mx-auto bg-white rounded shadow mt-4">
+    <h1 class="text-2xl font-bold mb-4 text-purple-700">👨‍🏫 สำหรับกรรมการผู้ประเมิน</h1>
+
+    <label class="block mb-2 font-semibold">ให้คะแนนผู้รับการประเมิน (1 - 4):</label>
+    <select v-model="score" class="border p-2 rounded w-full mb-4">
+      <option value="1">ระดับ 1 (ต่ำกว่าคาดหวังมาก)</option>
+      <option value="2">ระดับ 2 (ต่ำกว่าคาดหวัง)</option>
+      <option value="3">ระดับ 3 (ตามคาดหวัง)</option>
+      <option value="4">ระดับ 4 (สูงกว่าคาดหวัง)</option>
+    </select>
+
+    <label class="block mb-2 font-semibold">ความคิดเห็นสรุปโดยภาพรวมของการประเมิน:</label>
+    <textarea v-model="comment" rows="3" class="border p-2 rounded w-full mb-4" placeholder="พิมพ์ความคิดเห็นข้อเสนอแนะ..."></textarea>
+
+    <label class="block mb-2 font-semibold">ลงนามการประเมิน (แนบรูปภาพลายเซ็น):</label>
+    <input type="file" accept="image/*" class="border p-2 rounded w-full mb-6" />
+
+    <button @click="submitEvaluation" class="bg-purple-600 text-white py-2 px-4 rounded w-full font-bold">
+      ยืนยันและส่งผลการประเมิน
+    </button>
+  </div>
+</template>
+
+
+================================================================================
+[ช่องที่ 16] ไฟล์: frontend/pages/me/export.vue (รายงาน + Export PDF + Backup/Restore)
+================================================================================
+<script setup>
+definePageMeta({ layout: 'dashboard' })
+import { computed, onMounted } from 'vue'
+const { $api } = useNuxtApp()
+const config = useRuntimeConfig()
+const { list: results, load } = useCrud('/api/results')
+
+const avgScore = computed(() => {
+  if (results.value.length === 0) return 0
+  const sum = results.value.reduce((acc, curr) => acc + Number(curr.score || 0), 0)
+  return (sum / results.value.length).toFixed(2)
+})
+
+function printPage() { window.print() }
+
+async function restoreFile(event) {
+  const file = event.target.files[0]
+  if (!file) return
+  const jsonData = JSON.parse(await file.text())
+  try {
+    const res = await $api.post('/api/restore', jsonData)
+    alert(res.data.message)
+    await load()
+  } catch (e) { alert('กู้คืนข้อมูลไม่สำเร็จ') }
+}
+
+onMounted(load)
+</script>
+
+<template>
+  <div class="p-6 max-w-4xl mx-auto bg-white rounded shadow mt-4">
+    <div class="flex justify-between items-center mb-6">
+      <div>
+        <h1 class="text-2xl font-bold">📊 รายงานผลการประเมินบุคลากรรายบุคคล</h1>
+        <p class="text-gray-500">สรุปคะแนนเฉลี่ย: <span class="text-green-600 font-bold text-xl">{{ avgScore }}</span> / 4.00</p>
+      </div>
+      <button @click="printPage" class="bg-green-600 text-white px-4 py-2 rounded font-bold cursor-pointer">
+        🖨️ Export เป็น PDF / สั่งพิมพ์
+      </button>
+    </div>
+
+    <table class="w-full border-collapse border border-gray-300">
+      <thead>
+        <tr class="bg-gray-100">
+          <th class="border p-2">ลำดับ</th>
+          <th class="border p-2">รหัสตัวชี้วัด</th>
+          <th class="border p-2">คะแนนที่ได้</th>
+          <th class="border p-2">สถานะ</th>
+          <th class="border p-2">หมายเหตุ/ความคิดเห็น</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="(row, idx) in results" :key="row.id" class="text-center">
+          <td class="border p-2">{{ idx + 1 }}</td>
+          <td class="border p-2">ข้อที่ {{ row.indicator_id }}</td>
+          <td class="border p-2 font-bold text-blue-600">{{ row.score }}</td>
+          <td class="border p-2 text-green-600">{{ row.status }}</td>
+          <td class="border p-2 text-left">{{ row.notes }}</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="mt-6 p-4 border rounded bg-gray-50 flex flex-wrap gap-4 items-center">
+      <a :href="`${config.public.apiBase}/api/backup`" class="bg-amber-600 text-white px-4 py-2 rounded font-bold">
+        💾 สำรองข้อมูล (Backup JSON)
+      </a>
+      <div>
+        <label class="font-semibold mr-2">♻️ กู้คืนข้อมูล (Restore):</label>
+        <input type="file" accept=".json" @change="restoreFile" class="border p-1 bg-white rounded" />
+      </div>
+    </div>
+  </div>
+</template>

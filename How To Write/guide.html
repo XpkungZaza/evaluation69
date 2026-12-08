@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>คู่มือเรียน JS และวิธีเขียนปุ่มต่อ/ดึง API - PES</title>
+  <link rel="stylesheet" href="style.css" />
+  <style>
+    .guide-container {
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 24px 18px 60px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    .toc {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .toc a {
+      text-decoration: none;
+      background: #1e293b;
+      color: #93c5fd;
+      border: 1px solid #334155;
+      padding: 7px 12px;
+      border-radius: 6px;
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+    .toc a:hover { border-color: #38bdf8; color: #fff; }
+    .chapter {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      padding: 20px;
+    }
+    .chapter h2 {
+      color: #38bdf8;
+      font-size: 1.25rem;
+      margin-bottom: 12px;
+      border-bottom: 1px solid #334155;
+      padding-bottom: 8px;
+    }
+    .chapter h3 {
+      color: #facc15;
+      font-size: 1rem;
+      margin: 16px 0 8px;
+    }
+    .chapter p, .chapter li {
+      color: #cbd5e1;
+      line-height: 1.65;
+      font-size: 0.93rem;
+    }
+    .chapter ul { padding-left: 20px; margin-bottom: 10px; }
+    .code-wrap {
+      position: relative;
+      margin: 10px 0 14px;
+    }
+    .code-wrap pre {
+      background: #020617;
+      border: 1px solid #475569;
+      border-radius: 8px;
+      padding: 14px;
+      overflow-x: auto;
+      color: #a5f3fc;
+      font-family: Consolas, monospace;
+      font-size: 0.88rem;
+      line-height: 1.5;
+    }
+    .copy-btn {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      background: #334155;
+      color: #fff;
+      border: none;
+      padding: 4px 10px;
+      border-radius: 5px;
+      font-size: 0.75rem;
+      cursor: pointer;
+    }
+    .copy-btn:hover { background: #2563eb; }
+    .tip-box {
+      background: #0f172a;
+      border-left: 4px solid #22c55e;
+      padding: 10px 14px;
+      border-radius: 6px;
+      margin: 10px 0;
+      font-size: 0.88rem;
+      color: #bbf7d0;
+    }
+    .warn-box {
+      background: #422006;
+      border-left: 4px solid #eab308;
+      padding: 10px 14px;
+      border-radius: 6px;
+      margin: 10px 0;
+      font-size: 0.88rem;
+      color: #fef08a;
+    }
+    .flow-diagram {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      background: #0f172a;
+      padding: 14px;
+      border-radius: 8px;
+      border: 1px solid #334155;
+      margin: 10px 0;
+    }
+    .flow-step {
+      background: #172554;
+      border: 1px solid #3b82f6;
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      color: #e0f2fe;
+    }
+    .flow-arrow { color: #38bdf8; font-weight: bold; font-size: 1.1rem; }
+    .demo-box {
+      background: #0f172a;
+      border: 1px solid #475569;
+      padding: 14px;
+      border-radius: 8px;
+      margin-top: 10px;
+    }
+    .demo-box input, .demo-box select {
+      background: #1e293b;
+      color: #fff;
+      border: 1px solid #475569;
+      padding: 6px 10px;
+      border-radius: 6px;
+      margin-right: 8px;
+    }
+    table.err-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 10px;
+      font-size: 0.88rem;
+    }
+    table.err-table th, table.err-table td {
+      border: 1px solid #334155;
+      padding: 8px 10px;
+      text-align: left;
+    }
+    table.err-table th {
+      background: #0f172a;
+      color: #38bdf8;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">📘</span>
+      <div>
+        <h1>คู่มือเรียน JS + วิธีเขียนปุ่มต่อ API และดึง API</h1>
+        <p>สรุปเฉพาะเรื่องที่ต้องใช้จริงในห้องแข่ง (อ่านเข้าใจง่าย ก๊อปไปใช้ได้ทันที)</p>
+      </div>
+    </div>
+    <div class="stats-bar">
+      <a href="index.html" class="btn btn-primary" style="text-decoration:none;">🎮 กลับไปเล่นเกมฝึกเขียน</a>
+    </div>
+  </header>
+
+  <main class="guide-container">
+    <!-- สารบัญกดข้ามบท -->
+    <nav class="toc">
+      <a href="#ch1">บทที่ 1: พื้นฐาน JS 5 อย่างที่ใช้จริง</a>
+      <a href="#ch2">บทที่ 2: ปุ่มกด @click เชื่อมฟังก์ชันใน Vue</a>
+      <a href="#ch3">บทที่ 3: ดึงข้อมูล (GET) มาโชว์</a>
+      <a href="#ch4">บทที่ 4: กดปุ่มส่ง/แก้/ลบ (POST/PUT/DELETE)</a>
+      <a href="#ch5">บทที่ 5: สูตรลัด Global API (useCrud)</a>
+      <a href="#ch6">บทที่ 6: ตารางแก้ Error หน้างาน (F12)</a>
+      <a href="#ch7">บทที่ 7: เขียน Backend API (Express + SQL)</a>
+    </nav>
+
+    <!-- บทที่ 1 -->
+    <section id="ch1" class="chapter">
+      <h2>บทที่ 1: พื้นฐาน JS ที่ใช้จริงในห้องแข่ง (จำแค่ 5 เรื่องนี้!)</h2>
+      <p>ไม่ต้องเรียน JS ทั้งหมดครับ ในงานแข่งเว็บประเมินบุคลากร ใช้จริงแค่ 5 เรื่องนี้ซ้ำไปซ้ำมา:</p>
+
+      <h3>1) ตัวแปร (กล่องเก็บข้อมูล): <code>const</code> และ <code>let</code></h3>
+      <ul>
+        <li><code>const</code> = กล่องที่ <b>ไม่เปลี่ยนชื่อกล่อง</b> (ใช้บ่อยสุด 90% เช่น <code>const score = ref(4)</code>)</li>
+        <li><code>let</code> = ตัวแปรที่ <b>เปลี่ยนค่าได้</b> (ใช้ตอนบวกเลขวนลูป เช่น <code>let sum = 0</code>)</li>
+      </ul>
+      <div class="code-wrap">
+        <button class="copy-btn" onclick="copyCode(this)">คัดลอก</button>
+<pre>const name = "ครูไอที"        // ข้อความ (String) ต้องมีเครื่องหมายคำพูด "..."
+const score = 4              // ตัวเลข (Number) ไม่ต้องมีเครื่องหมายคำพูด
+const list = []              // รายการหลายแถว (Array) เอาไว้เก็บข้อมูลจากตาราง DB
+const form = {               // ก้อนข้อมูล 1 ชุด (Object) เหมือน 1 แถวในตาราง
+  title_th: "การสอน",
+  weight: 0.3
+}</pre>
+      </div>
+
+      <h3>2) เงื่อนไข <code>if / else</code> (ใช้เช็กค่าว่างและคะแนน 1-4)</h3>
+      <div class="code-wrap">
+        <button class="copy-btn" onclick="copyCode(this)">คัดลอก</button>
+<pre>// เครื่องหมายที่ต้องจำ: ! (ไม่มีค่า), || (หรือ), && (และ), === (เท่ากับเป๊ะ)
+if (!score || score &lt; 1 || score &gt; 4) {
+  alert("กรุณากรอกคะแนน 1 - 4 เท่านั้น")
+  return // สั่งหยุดฟังก์ชันทันที ไม่ให้ยิง API ต่อ
+}</pre>
+      </div>
+
+      <h3>3) วนลูป <code>for</code> หรือ <code>.reduce</code> (ใช้หาค่าเฉลี่ย)</h3>
+      <div class="code-wrap">
+        <button class="copy-btn" onclick="copyCode(this)">คัดลอก</button>
+<pre>const scores = [4, 3, 4, 1]
+let sum = 0
+for (let s of scores) {
+  sum = sum + s
+}
+const avg = (sum / scores.length).toFixed(2) // ได้ "3.00"</pre>
+      </div>
+
+      <h3>4) ฟังก์ชัน <code>async / await</code> + <code>try / catch</code> (หัวใจของการต่อ API)</h3>
+      <div class="tip-box">
+        <b>ทำไมต้องมี <code>async / await</code>?</b> เพราะการวิ่งไปถาม Database ใช้เวลาเสี้ยววินาที คำว่า <code>await</code> แปลว่า <b>"รอให้ Server ตอบกลับมาก่อน ค่อยทำบรรทัดถัดไป"</b> (ถ้ามี <code>await</code> ข้างใน หน้า <code>function</code> ต้องใส่ <code>async</code> เสมอ!)
+      </div>
+      <div class="code-wrap">
+        <button class="copy-btn" onclick="copyCode(this)">คัดลอก</button>
+<pre>async function loadData() {
+  try {
+    // 1. ลองทำคำสั่งที่อาจพัง (เช่น ยิง API)
+    const res = await $api.get('/api/topics')
+    console.log(res.data)
+  } catch (err) {
+    // 2. ถ้าพัง (เน็ตหลุด/รหัสผิด/404) ให้มาทำตรงนี้แทน เว็บจะได้ไม่ค้าง
+    alert('เกิดข้อผิดพลาด: ' + (err.response?.data?.message || err.message))
+  }
+}</pre>
+      </div>
+
+      <h3>5) กฎเหล็ก <code>.value</code> ใน Vue 3</h3>
+      <div class="warn-box">
+        ตัวแปรที่สร้างด้วย <code>ref(...)</code>:
+        <br>• เวลาอ่านหรือแก้ใน <b><code>&lt;script setup&gt;</code></b> 👉 <b>ต้องเติม <code>.value</code> เสมอ!</b> (เช่น <code>score.value = 4</code>)
+        <br>• เวลาเอาไปโชว์ใน <b><code>&lt;template&gt;</code></b> 👉 <b>ไม่ต้องใส่ <code>.value</code></b> (เช่น <code>{{ score }}</code>)
+      </div>
+    </section>
+
+    <!-- บทที่ 2 -->
+    <section id="ch2" class="chapter">
+      <h2>บทที่ 2: หลักการเขียนปุ่มกด (<code>@click</code>) เชื่อมฟังก์ชันใน Vue</h2>
+      <p>เวลาเขียนหน้าฟอร์มใน Vue การเชื่อมข้อมูลจากช่องกรอกไปหาปุ่มกด มีลำดับแค่ 3 ขั้นนี้ครับ:</p>
+
+      <div class="flow-diagram">
+        <div class="flow-step">1. กล่องเก็บค่า<br><code>const score = ref(4)</code></div>
+        <span class="flow-arrow">➡</span>
+        <div class="flow-step">2. ผูก HTML กับกล่อง<br><code>&lt;select v-model="score"&gt;</code></div>
+        <span class="flow-arrow">➡</span>
+        <div class="flow-step">3. ปุ่มกดเรียกฟังก์ชัน<br><code>&lt;button @click="send"&gt;</code></div>
+        <span class="flow-arrow">➡</span>
+        <div class="flow-step">4. ยิง API ส่ง <code>score.value</code><br><code>await $api.post(...)</code></div>
+      </div>
+
+      <div class="code-wrap">
+        <button class="copy-btn" onclick="copyCode(this)">คัดลอก</button>
+<pre>&lt;script setup&gt;
+import { ref } from 'vue'
+const { $api } = useNuxtApp() // เรียกตัวยิง API ประจำโปรเจกต์
+
+const score = ref(4)          // ขั้นที่ 1: สร้างตัวแปร
+
+async function send() {       // ขั้นที่ 4: ฟังก์ชันเมื่อกดปุ่ม
+  await $api.post('/api/results', { score: score.value })
+  alert('ส่งคะแนน ' + score.value + ' สำเร็จ!')
+}
+&lt;/script&gt;
+
+&lt;template&gt;
+  &lt;!-- ขั้นที่ 2: ผูกค่าด้วย v-model --&gt;
+  &lt;select v-model="score"&gt;
+    &lt;option value="1"&gt;1&lt;/option&gt;
+    &lt;option value="2"&gt;2&lt;/option&gt;
+    &lt;option value="3"&gt;3&lt;/option&gt;
+    &lt;option value="4"&gt;4&lt;/option&gt;
+  &lt;/select&gt;
+
+  &lt;!-- ขั้นที่ 3: ปุ่มกดเรียกฟังก์ชันด้วย @click --&gt;
+  &lt;button @click="send"&gt;ส่งคะแนน&lt;/button&gt;
+&lt;/template&gt;</pre>
+      </div>
+
+      <!-- ทดลองกดจริง -->
+      <div class="demo-box">
+        <strong>🧪 ทดลองจำลองการทำงานของปุ่มตรงนี้เลย:</strong><br><br>
+        <label>เลือกคะแนน:</label>
+        <select id="demoScore">
+          <option value="1">1</option>
+          <option value="2">2</option>
+          <option value="3">3</option>
+          <option value="4" selected>4</option>
+        </select>
+        <input id="demoNote" type="text" placeholder="พิมพ์หมายเหตุ..." value="ปฏิบัติงานดีมาก" />
+        <button class="btn btn-primary" onclick="runDemoPost()">▶ กดปุ่มจำลองยิง POST /api/results</button>
+        <pre id="demoOut" style="margin-top:10px;color:#86efac;font-size:0.84rem;"></pre>
+      </div>
+    </section>
+
+    <!-- บทที่ 3 -->
+    <section id="ch3" class="chapter">
+      <h2>บทที่ 3: วิธีดึง API (<code>GET</code>) มาโชว์บนหน้าเว็บ</h2>
+      <p>ใช้คำสั่ง <code>onMounted(...)</code> เพื่อให้หน้าเว็บวิ่งไปดึงข้อมูลจาก Backend <b>ทันทีที่เปิดหน้าเว็บขึ้นมา</b> (หรือผูกกับปุ่ม <code>@click="load"</code> ก็ได้)</p>
+
+      <div class="code-wrap">
+        <button class="copy-btn" onclick="copyCode(this)">คัดลอก</button>
+<pre>&lt;script setup&gt;
+import { ref, onMounted } from 'vue'
+const { $api } = useNuxtApp()
+
+const list = ref([]) // กล่องเปล่าไว้รอรับตารางข้อมูล
+
+// ฟังก์ชันดึงข้อมูลจาก Backend
+async function load() {
+  try {
+    const res = await $api.get('/api/topics') // ยิง GET ไปที่ Backend
+    list.value = res.data?.data || []         // เก็บข้อมูลลง list (สังเกต .value)
+  } catch (e) {
+    alert('ดึงข้อมูลไม่สำเร็จ')
+  }
+}
+
+onMounted(load) // สั่งให้ทำงานทันทีตอนเปิดหน้าเว็บ
+&lt;/script&gt;
+
+&lt;template&gt;
+  &lt;button @click="load"&gt;🔄 รีเฟรชข้อมูล&lt;/button&gt;
+
+  &lt;table border="1"&gt;
+    &lt;tr v-for="item in list" :key="item.id"&gt;
+      &lt;td&gt;{{ item.id }}&lt;/td&gt;
+      &lt;td&gt;{{ item.title_th }}&lt;/td&gt;
+    &lt;/tr&gt;
+  &lt;/table&gt;
+&lt;/template&gt;</pre>
+      </div>
+      <div class="tip-box">
+        <b>ทริคดูโครงสร้าง JSON:</b> ปกติ Backend ในโปรเจกต์นี้จะตอบกลับมาเป็น <code>{ success: true, data: [...] }</code><br>
+        เพราะฉะนั้นข้อมูล Array จริงๆ จะอยู่ที่ <b><code>res.data.data</code></b> (ส่วนหน้า <code>/api/users</code> จะชื่อ <b><code>res.data.items</code></b> ถ้าไม่แน่ใจให้ <code>console.log(res.data)</code> ดูใน F12 ก่อนเสมอ!)
+      </div>
+    </section>
+
+    <!-- บทที่ 4 -->
+    <section id="ch4" class="chapter">
+      <h2>บทที่ 4: ครบ 4 ท่า (GET / POST / PUT / DELETE) ในปุ่มเดียวจบ</h2>
+      <p>จำรูปแบบคำสั่งของ <code>$api</code> แค่ 4 บรรทัดนี้ ใช้ได้กับทุกตารางในระบบ:</p>
+
+      <div class="code-wrap">
+        <button class="copy-btn" onclick="copyCode(this)">คัดลอก</button>
+<pre>// 1. [GET] ดึงรายการทั้งหมด
+const res = await $api.get('/api/topics')
+
+// 2. [POST] เพิ่มข้อมูลใหม่ (ส่ง object ข้อมูลไปในช่องที่ 2)
+await $api.post('/api/topics', { title_th: 'หัวข้อใหม่', weight: 0.3 })
+
+// 3. [PUT] แก้ไขข้อมูลตาม id (เอา id มาต่อท้าย URL)
+await $api.put(`/api/topics/${id}`, { title_th: 'ชื่อที่แก้แล้ว' })
+
+// 4. [DELETE] ลบข้อมูลตาม id (เอา id มาต่อท้าย URL)
+await $api.delete(`/api/topics/${id}`)</pre>
+      </div>
+
+      <h3>ตัวอย่างปุ่ม "ลบ" ในตาราง (<code>@click="deleteItem(item.id)"</code>)</h3>
+      <div class="code-wrap">
+        <button class="copy-btn" onclick="copyCode(this)">คัดลอก</button>
+<pre>&lt;script setup&gt;
+async function deleteItem(id) {
+  if (!confirm('ยืนยันการลบ?')) return
+  await $api.delete(`/api/topics/${id}`)
+  await load() // ลบเสร็จแล้ว โหลดตารางใหม่ทันที ข้อมูลจะได้หายจากจอ!
+}
+&lt;/script&gt;
+
+&lt;template&gt;
+  &lt;tr v-for="item in list" :key="item.id"&gt;
+    &lt;td&gt;{{ item.title_th }}&lt;/td&gt;
+    &lt;td&gt;
+      &lt;button @click="deleteItem(item.id)"&gt;ลบ&lt;/button&gt;
+    &lt;/td&gt;
+  &lt;/tr&gt;
+&lt;/template&gt;</pre>
+      </div>
+    </section>
+
+    <!-- บทที่ 5 -->
+    <section id="ch5" class="chapter">
+      <h2>บทที่ 5: สูตรลัด Global API Function (<code>useCrud</code> ใน Pes-Deploy)</h2>
+      <p>ในโปรเจกต์ <code>Pes-Deploy</code> มีไฟล์กลางชื่อ <code>composables/useCrud.js</code> ให้เรียกใช้สั้นๆ แค่นี้ในทุกหน้า:</p>
+
+      <div class="code-wrap">
+        <button class="copy-btn" onclick="copyCode(this)">คัดลอก</button>
+<pre>&lt;script setup&gt;
+import { ref, onMounted } from 'vue'
+
+// ใส่แค่ชื่อ API ครั้งเดียว ได้ฟังก์ชันครบทั้ง load, create, update, remove!
+const { list, load, create, remove } = useCrud('/api/topics')
+const form = ref({ title_th: '', weight: 0.3 })
+
+onMounted(load)
+&lt;/script&gt;
+
+&lt;template&gt;
+  &lt;input v-model="form.title_th" placeholder="ชื่อหัวข้อ" /&gt;
+  &lt;button @click="create(form)"&gt;บันทึก&lt;/button&gt;
+
+  &lt;div v-for="item in list" :key="item.id"&gt;
+    {{ item.title_th }}
+    &lt;button @click="remove(item.id)"&gt;ลบ&lt;/button&gt;
+  &lt;/div&gt;
+&lt;/template&gt;</pre>
+      </div>
+    </section>
+
+    <!-- บทที่ 6 -->
+    <section id="ch6" class="chapter">
+      <h2>บทที่ 6: ตารางแก้ Error หน้างาน (กด F12 ดูแท็บ Console & Network)</h2>
+      <p>เวลาเทสในห้องแข่งแล้วปุ่มไม่ติด ให้กด <b>F12</b> เลือกแท็บ <b>Network</b> แล้วกดปุ่มนั้นอีกครั้ง ดูเลขสีแดงที่โผล่มา:</p>
+
+      <table class="err-table">
+        <thead>
+          <tr>
+            <th>Error ที่เจอใน F12</th>
+            <th>สาเหตุ</th>
+            <th>วิธีแก้ทันที (10 วินาที)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>401 Unauthorized</code> / <code>jwt expired</code></td>
+            <td>ยังไม่ได้ Login หรือบัตรผ่าน (Token) หมดอายุ</td>
+            <td>กดปุ่ม <b>Logout</b> แล้ว <b>Login ใหม่</b></td>
+          </tr>
+          <tr>
+            <td><code>404 Not Found</code></td>
+            <td>พิมพ์ URL ผิด หรือรัน Backend ตัวเก่าที่ไม่มี่ API นี้</td>
+            <td>เช็กชื่อ URL ใน <code>$api.get(...)</code> ให้ตรงกับใน <code>backend/app.js</code></td>
+          </tr>
+          <tr>
+            <td><code>400 Bad Request</code></td>
+            <td>ส่งข้อมูลไม่ครบ หรือติด Validation (เช่น คะแนนไม่อยู่ใน 1-4)</td>
+            <td>เช็กชื่อฟิลด์ที่ส่งใน Object ให้ตรงกับ <code>req.body</code> ใน Backend</td>
+          </tr>
+          <tr>
+            <td><code>500 Internal Server Error</code></td>
+            <td>โค้ด Backend พัง หรือคำสั่ง SQL / Foreign Key ผิด</td>
+            <td>สลับไปดู <b>Terminal ของ Backend</b> มันจะบอกบรรทัดที่พังชัดเจน</td>
+          </tr>
+          <tr>
+            <td><code>ERR_CONNECTION_REFUSED</code></td>
+            <td>ลืมเปิด Backend (พอร์ต 7000)</td>
+            <td>ไปที่โฟลเดอร์ <code>backend</code> แล้วรัน <code>npm run dev</code></td>
+          </tr>
+          <tr>
+            <td><code>Cannot read properties of undefined</code></td>
+            <td>อ่านค่าจากตัวแปรที่ยังไม่มีค่า (หรือลืมใส่ <code>.value</code>)</td>
+            <td>เติม <code>?.</code> เช่น <code>res.data?.data</code> และเช็ก <code>.value</code></td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- บทที่ 7 -->
+    <section id="ch7" class="chapter">
+      <h2>บทที่ 7: วิธีเขียน Backend API ด้วย Express + SQL (ใน <code>backend/app.js</code>)</h2>
+      <p>สำหรับคนที่เขียน SQL (<code>SELECT</code>, <code>INSERT</code>) เป็นอยู่แล้ว การเขียน Backend API มีสูตรแค่ 4 ท่านี้เลยครับ:</p>
+
+      <h3>1) โครงสร้าง 4 ท่ามาตรฐาน (ใช้ SQL ตรงๆ หรือ Knex ก็ได้)</h3>
+      <div class="code-wrap">
+        <button class="copy-btn" onclick="copyCode(this)">คัดลอก</button>
+<pre>const db = require("./db/knex");
+
+// [GET] ดึงข้อมูล (ใช้ db.raw เขียน SQL ตรงๆ หรือใช้ db('ชื่อตาราง').select('*'))
+app.get("/api/topics", async (req, res) => {
+  try {
+    const [rows] = await db.raw("SELECT * FROM evaluation_topics");
+    res.json({ success: true, data: rows });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// [POST] เพิ่มข้อมูล + เช็กค่าว่างตอบ 400
+app.post("/api/topics", async (req, res) => {
+  try {
+    const { title_th } = req.body || {};
+    if (!title_th) return res.status(400).json({ success: false, message: "กรุณากรอกข้อมูล" });
+    await db("evaluation_topics").insert({ code: "TOP-" + Date.now().toString().slice(-4), title_th });
+    res.status(201).json({ success: true, message: "บันทึกสำเร็จ" });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// [DELETE] ลบข้อมูลตาม :id + ดักไม่เจอตอบ 404
+app.delete("/api/topics/:id", async (req, res) => {
+  try {
+    const affected = await db("evaluation_topics").where({ id: req.params.id }).del();
+    if (!affected) return res.status(404).json({ success: false, message: "ไม่พบข้อมูล" });
+    res.json({ success: true, message: "ลบสำเร็จ" });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});</pre>
+      </div>
+
+      <div class="warn-box">
+        <b>กฎทอง 3 ข้อของ Backend:</b>
+        <br>1. รับข้อมูลจากฟอร์ม POST/PUT ใช้ <code>req.body</code> | รับค่าจาก URL <code>/:id</code> ใช้ <code>req.params.id</code> | รับหลัง <code>?search=</code> ใช้ <code>req.query.search</code>
+        <br>2. ต้องวาง Route ทั้งหมด <b>ก่อนบรรทัด <code>app.use((req, res) => res.status(404)...)</code></b> เสมอ
+        <br>3. ครอบทุกเส้นด้วย <code>try { ... } catch (err) { res.status(500)... }</code> เพื่อให้ Server ไม่ดับ!
+      </div>
+    </section>
+  </main>
+
+  <script>
+    function copyCode(btn) {
+      const pre = btn.parentElement.querySelector('pre');
+      navigator.clipboard.writeText(pre.innerText).then(() => {
+        const old = btn.textContent;
+        btn.textContent = '✅ คัดลอกแล้ว';
+        setTimeout(() => btn.textContent = old, 1200);
+      });
+    }
+
+    function runDemoPost() {
+      const score = Number(document.getElementById('demoScore').value);
+      const note = document.getElementById('demoNote').value;
+      const out = document.getElementById('demoOut');
+      const payload = { indicator_id: 1, score: score, notes: note };
+      out.textContent =
+        "📤 กำลังยิง: await $api.post('/api/results', " + JSON.stringify(payload) + ")\n" +
+        "📥 Backend ตอบกลับ 201 Created: { \"success\": true, \"message\": \"บันทึกผลการประเมินสำเร็จ\" }";
+    }
+  </script>
+</body>
+</html>

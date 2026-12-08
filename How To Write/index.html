@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>How To Write - เกมฝึกเขียนโค้ดเตรียมแข่ง PES</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- แถบหัวด้านบน -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">🎮</span>
+      <div>
+        <h1>How To Write: PES Coding Arena</h1>
+        <p>ฝึกพิมพ์ HTML / CSS / JS / Vue 3 ตามโจทย์แข่งทักษะระบบประเมินบุคลากร</p>
+      </div>
+    </div>
+
+    <div class="stats-bar">
+      <a href="guide.html" class="btn btn-secondary" style="text-decoration:none;">
+        📘 คู่มือเรียน JS & ต่อ API
+      </a>
+      <button id="btnExamMode" class="btn btn-ghost" title="ซ่อนปุ่มคำใบ้/เฉลย และจับเวลาฝึกทำเหมือนห้องแข่ง">
+        ⏱️ โหมดสอบ: ปิด
+      </button>
+      <div class="stat-pill hidden" id="timerPill">
+        <span>เวลา:</span>
+        <strong id="timerText">00:00</strong>
+      </div>
+      <div class="stat-pill">
+        <span>ผ่านแล้ว:</span>
+        <strong id="progressCount">0 / 30</strong>
+      </div>
+      <div class="stat-pill xp">
+        <span>คะแนน XP:</span>
+        <strong id="xpCount">0 XP</strong>
+      </div>
+      <button id="btnResetAll" class="btn btn-danger-outline" title="ล้างสถิติทั้งหมดเริ่มเล่นใหม่">
+        🔄 รีเซ็ตเกมทั้งหมด
+      </button>
+    </div>
+  </header>
+
+  <!-- โครงสร้างหลัก 2 ฝั่ง -->
+  <main class="layout">
+    <!-- แถบซ้าย: เลือกหมวดและโจทย์ -->
+    <aside class="sidebar">
+      <div class="filter-tabs" id="categoryTabs">
+        <button class="tab active" data-cat="ALL">ทั้งหมด (30)</button>
+        <button class="tab" data-cat="HTML">HTML</button>
+        <button class="tab" data-cat="CSS">CSS</button>
+        <button class="tab" data-cat="JS">JS</button>
+        <button class="tab" data-cat="VUE">VUE</button>
+        <button class="tab" data-cat="BACKEND">BACKEND</button>
+      </div>
+
+      <div class="progress-track">
+        <div class="progress-fill" id="progressBar" style="width: 0%"></div>
+      </div>
+
+      <ul class="quest-list" id="questList">
+        <!-- รายการโจทย์จะถูกสร้างด้วย JS -->
+      </ul>
+    </aside>
+
+    <!-- พื้นที่เล่นเกมด้านขวา -->
+    <section class="workspace">
+      <!-- การ์ดโจทย์ -->
+      <div class="quest-card">
+        <div class="quest-header">
+          <span class="badge" id="questBadge">HTML</span>
+          <span class="criteria-tag" id="questCriteria">เกณฑ์ 5.2.8</span>
+          <span class="status-badge" id="questStatus">ยังไม่ผ่าน</span>
+        </div>
+        <h2 id="questTitle">เลือกโจทย์จากด้านซ้ายเพื่อเริ่มฝึก</h2>
+        <p id="questDesc" class="quest-desc"></p>
+
+        <div class="checklist-box">
+          <strong>🎯 สิ่งที่ต้องเขียนให้ครบในข้อนี้:</strong>
+          <ul id="questRequirements"></ul>
+        </div>
+      </div>
+
+      <!-- กล่องเขียนโค้ด + ปุ่มควบคุม -->
+      <div class="editor-card">
+        <div class="editor-toolbar">
+          <span class="editor-label">💻 พื้นที่พิมพ์โค้ด (รองรับ Emmet: !, div., div> + Tab)</span>
+          <div class="toolbar-actions">
+            <button id="btnAutocomplete" class="btn btn-secondary" title="เปิด/ปิดการคาดเดาโค้ดและ Emmet">✨ เดาโค้ด: เปิด</button>
+            <button id="btnPrettier" class="btn btn-ghost" title="จัดย่อหน้าโค้ดให้สวยเหมือน Prettier (Shift+Alt+F)">🪄 จัดโค้ด (Prettier)</button>
+            <button id="btnHint" class="btn btn-warning">💡 คำใบ้</button>
+            <button id="btnSolution" class="btn btn-secondary">👀 ดูเฉลย</button>
+            <button id="btnResetOne" class="btn btn-ghost">🔄 รีเซ็ตทำใหม่</button>
+            <button id="btnCheck" class="btn btn-primary">▶ ตรวจคำตอบ & รันดูผล</button>
+          </div>
+        </div>
+
+        <div class="editor-wrap">
+          <textarea id="codeEditor" spellcheck="false" placeholder="พิมพ์โค้ดของคุณที่นี่... (ลองพิมพ์ !, div., div>, v-m, @cl, $api, app.)"></textarea>
+          <ul id="acPopup" class="ac-popup hidden"></ul>
+        </div>
+        <div class="ext-bar">
+          <span>🔌 Extensions ที่เปิดใช้งาน (อิงจาก Antigravity ของคุณ):</span>
+          <span class="ext-pill">⚡ Emmet (!, div., div&gt;)</span>
+          <span class="ext-pill">🏷️ Auto Close Tag</span>
+          <span class="ext-pill">✏️ Auto Rename Tag</span>
+          <span class="ext-pill">💚 Vue (Volar)</span>
+          <span class="ext-pill">🪄 Prettier</span>
+          <span class="ext-pill">📡 Live Server (ออโต้พรีวิว)</span>
+        </div>
+
+        <!-- กล่องคำใบ้ / เฉลย (ซ่อนไว้ก่อน) -->
+        <div id="hintBox" class="info-box hidden"></div>
+        <div id="solutionBox" class="solution-box hidden">
+          <div class="solution-header">
+            <strong>📖 เฉลยตัวอย่าง (อ่านเข้าใจแล้วลองพิมพ์เองนะ!)</strong>
+            <button id="btnCopySolution" class="btn btn-small">📋 คัดลอกใส่ช่อง</button>
+          </div>
+          <pre id="solutionCode"></pre>
+          <p id="solutionExplain" class="solution-explain"></p>
+        </div>
+      </div>
+
+      <!-- ผลตรวจและตัวอย่างหน้าจอจริง -->
+      <div class="result-grid">
+        <div class="result-card">
+          <h3>🧪 ผลการตรวจคำตอบ</h3>
+          <div id="checkResult" class="check-result empty">
+            กดปุ่ม <b>"▶ ตรวจคำตอบ & รันดูผล"</b> เพื่อเช็กโค้ดของคุณ
+          </div>
+        </div>
+
+        <div class="result-card">
+          <h3>🖥️ ตัวอย่างผลลัพธ์ (Preview / Output)</h3>
+          <iframe id="previewFrame" class="preview-frame" title="Preview"></iframe>
+          <pre id="consoleOutput" class="console-output hidden"></pre>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
