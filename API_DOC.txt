@@ -1,0 +1,43 @@
+================================================================================
+เอกสารออกแบบ RESTful API Service (อ้างอิงเกณฑ์ข้อ 3.2.4, 3.2.6.7, 3.2.6.8)
+================================================================================
+Base URL: http://localhost:7000
+Security: JWT Token (Authorization: Bearer <token>)
+
+1. ระบบยืนยันตัวตน (Auth)
+   - POST /api/auth/login
+     Body: { "email": "admin@ccollege.ac.th", "password": "12345678" }
+     200 OK: { "success": true, "accessToken": "...", "user": { "id": 1, "name": "...", "role": "admin" } }
+     400 Bad Request: { "success": false, "message": "email and password required" }
+     401 Unauthorized: { "success": false, "message": "Invalid credentials" }
+
+2. จัดการผู้ใช้งาน (Users - Admin Only สำหรับสร้าง/แก้ไข/ลบ)
+   - GET    /api/users          (รับ Token, Admin เห็นทั้งหมด)
+   - GET    /api/users/server   (Query: page, itemsPerPage, sortBy, sortDesc, search)
+   - GET    /api/users/:id      (Path: id)
+   - POST   /api/users          (Body: name_th, email, password, role) -> 201 Created
+   - PUT    /api/users/:id      (Path: id | Body: name_th, email, role, password) -> 200 OK / 404 Not Found
+   - DELETE /api/users/:id      (Path: id) -> 200 OK / 403 Forbidden / 404 Not Found
+
+3. ระบบจัดการการประเมิน (ใช้ Global CRUD: makeCrud + Validation)
+   - GET/POST/PUT/DELETE /api/periods        (รอบเวลา: name_th, start_date, end_date, is_active)
+   - GET/POST/PUT/DELETE /api/topics         (หัวข้อ: title_th, weight)
+   - GET/POST/PUT/DELETE /api/my-indicators  (ตัวชี้วัด: topic_id, name_th, description, type, weight)
+   - GET/POST/PUT/DELETE /api/assignments    (มอบหมาย: evaluator_id, evaluatee_id)
+   - GET/POST/PUT/DELETE /api/results        (ผลประเมิน: indicator_id, score [1-4], notes, status)
+
+4. รายงาน, สถานะ, ไฟล์, และ Backup/Restore
+   - GET /api/dashboard       -> นับจำนวน users, indicators, results
+   - GET /api/admin/monitor   -> สรุปผลรายกรรมการ/ผู้รับการประเมิน + จำนวนตัวชี้วัดทั้งหมด
+   - POST /api/upload/evidence & POST /api/attachments -> อัปโหลดเอกสารหลักฐาน
+   - GET /api/files           -> รายการไฟล์ที่อัปโหลด
+   - GET /api/download/:id    -> ดาวน์โหลดไฟล์ (Path: id)
+   - GET /api/backup          -> ส่งออกข้อมูลผลการประเมินเป็น backup.json
+   - POST /api/restore        -> รับ JSON Array กู้คืนข้อมูลกลับเข้าฐานข้อมูล
+
+รูปแบบ Response มาตรฐาน:
+- สำเร็จ: { "success": true, "data": ... } (Status 200 หรือ 201)
+- ข้อมูลไม่ครบ/ผิดเงื่อนไข: { "success": false, "message": "..." } (Status 400)
+- ไม่มีสิทธิ์/Token หมดอายุ: { "success": false, "message": "..." } (Status 401 / 403)
+- ไม่พบข้อมูล: { "success": false, "message": "ไม่พบข้อมูล" } (Status 404)
+- ดู Swagger ทดสอบสดได้ที่: http://localhost:7000/docs
